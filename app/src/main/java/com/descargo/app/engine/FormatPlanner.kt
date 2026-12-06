@@ -201,7 +201,7 @@ object FormatPlanner {
     fun plan(url: String, j: JSONObject): MediaInfo {
         val duration = j.optNum("duration")
         val formats = parseFormats(j.optJSONArray("formats"), duration)
-        val site = j.optStringOrNull("extractor_key") ?: j.optStringOrNull("extractor") ?: "Web"
+        val site = siteName(j.optStringOrNull("extractor_key") ?: j.optStringOrNull("extractor") ?: "Web")
 
         val audioOnly = formats.filter { it.audioOnly }
             .sortedWith(compareByDescending<Fmt> { it.abr }.thenByDescending { it.ext == "m4a" })
@@ -261,7 +261,7 @@ object FormatPlanner {
             url = j.optStringOrNull("webpage_url") ?: url,
             title = j.optStringOrNull("title") ?: "Lista",
             uploader = j.optStringOrNull("uploader") ?: j.optStringOrNull("channel"),
-            site = j.optStringOrNull("extractor_key") ?: "Web",
+            site = siteName(j.optStringOrNull("extractor_key") ?: "Web"),
             entries = entries,
         )
     }
@@ -444,3 +444,14 @@ private fun JSONObject.optLongOrNull(key: String): Long? = optNum(key)?.toLong()
 
 private fun JSONObject.optStringOrNull(key: String): String? =
     if (has(key) && !isNull(key)) optString(key).ifBlank { null } else null
+
+/** "TelegramEmbed" → "Telegram", "FacebookReel" → "Facebook", "Youtube" → "YouTube". */
+fun siteName(key: String): String = when {
+    key.equals("Youtube", true) || key.startsWith("YoutubeTab", true) -> "YouTube"
+    key.startsWith("Telegram", true) -> "Telegram"
+    key.startsWith("Facebook", true) -> "Facebook"
+    key.startsWith("Instagram", true) -> "Instagram"
+    key.startsWith("TikTok", true) -> "TikTok"
+    key.startsWith("Twitter", true) -> "X"
+    else -> key.removeSuffix("Embed").removeSuffix("IE")
+}

@@ -42,14 +42,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.descargo.app.R
 import java.net.URLEncoder
 
-private val SITES = listOf(
-    "YouTube" to "https://m.youtube.com",
-    "TikTok" to "https://www.tiktok.com",
-    "Facebook" to "https://m.facebook.com/watch",
-    "Instagram" to "https://www.instagram.com",
-    "Pinterest" to "https://www.pinterest.com",
-    "X" to "https://x.com",
-)
 
 @Composable
 fun BrowserScreen(vm: MainViewModel, webView: WebView) {
@@ -58,6 +50,10 @@ fun BrowserScreen(vm: MainViewModel, webView: WebView) {
     var address by remember { mutableStateOf(vm.browserUrl) }
     var editing by remember { mutableStateOf(false) }
     LaunchedEffect(vm.browserUrl) { if (!editing) address = vm.browserUrl }
+    LaunchedEffect(vm.browserLoad) {
+        vm.browserLoad?.let { if (webView.url != it) webView.loadUrl(it) }
+        vm.browserLoad = null
+    }
 
     // Pause video playback and JS timers while the tab is hidden.
     DisposableEffect(Unit) {
@@ -92,8 +88,8 @@ fun BrowserScreen(vm: MainViewModel, webView: WebView) {
             TextButton(onClick = { webView.reload() }) { Text("↻") }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
-            items(SITES) { (name, url) ->
-                AssistChip(onClick = { webView.loadUrl(url) }, label = { Text(name) })
+            items(SOCIAL_SITES) { site ->
+                AssistChip(onClick = { webView.loadUrl(site.home) }, label = { Text(site.name) })
             }
         }
         if (vm.browserProgress < 100) {

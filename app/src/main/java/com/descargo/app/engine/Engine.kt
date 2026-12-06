@@ -238,6 +238,15 @@ object Engine {
         ).any { m.contains(it, ignoreCase = true) }
     }
 
+    /** The site wants an account: the user can sign in inside the app's browser. */
+    fun needsLogin(t: Throwable): Boolean {
+        val m = t.message ?: return false
+        return listOf(
+            "Private video", "login required", "log in", "logged-in", "logged in", "authentication is required",
+            "--cookies", "Sign in to", "This content isn't available", "rate-limit reached or login",
+        ).any { m.contains(it, ignoreCase = true) } && !m.contains("Sign in to confirm", true)
+    }
+
     fun friendlyError(t: Throwable): String {
         val raw = t.message ?: t.toString()
         Log.w(TAG, "yt-dlp error: $raw")
@@ -251,9 +260,8 @@ object Engine {
                 "Restricción de edad: inicia sesión en el Navegador y activa «Usar mi sesión» en Ajustes."
             raw.contains("Sign in to confirm", true) ->
                 "YouTube pidió verificación anti-bot. Espera unos minutos, actualiza el motor o usa tu sesión (Ajustes)."
-            raw.contains("Private video", true) || raw.contains("login required", true) ||
-                raw.contains("log in", true) ->
-                "Contenido privado: inicia sesión en el Navegador y activa «Usar mi sesión» en Ajustes."
+            needsLogin(t) ->
+                "Este sitio pide iniciar sesión para ver este contenido. Toca «Iniciar sesión» y luego vuelve a intentarlo."
             raw.contains("HTTP Error 429", true) -> "Demasiadas solicitudes. Prueba más tarde."
             raw.contains("Unable to resolve host", true) || raw.contains("getaddrinfo", true) ||
                 raw.contains("No address associated with hostname", true) ->

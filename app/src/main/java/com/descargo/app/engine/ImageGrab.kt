@@ -47,7 +47,7 @@ object ImageGrab {
             .map { it.lineSequence().firstOrNull { l -> l.isNotBlank() }.orEmpty().trim() }
             .firstOrNull { it.isNotBlank() && !it.startsWith("Video by", true) && !it.startsWith("Post by", true) }
             ?: (first.optString("uploader").ifBlank { json.optString("uploader") }.ifBlank { "imagen" })
-        val site = json.optString("extractor_key").ifBlank { first.optString("extractor_key") }.ifBlank { "Web" }
+        val site = siteName(json.optString("extractor_key").ifBlank { first.optString("extractor_key") }.ifBlank { "Web" })
         return Found(pageUrl, title.take(120), images.first(), site, images)
     }
 

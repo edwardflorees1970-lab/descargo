@@ -42,6 +42,9 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -136,12 +139,20 @@ fun HomeScreen(vm: MainViewModel) {
         }
 
         when (val s = vm.state) {
-            UiState.Idle -> item { Hint() }
+            UiState.Idle -> item { Hint(vm) }
             UiState.Loading -> item {
                 LoadingCard()
             }
-            is UiState.Error -> item {
-                Text(s.message, color = Primary, modifier = Modifier.padding(horizontal = 16.dp))
+            is UiState.Error -> {
+                item { Text(s.message, color = Primary, modifier = Modifier.padding(horizontal = 16.dp)) }
+                s.loginUrl?.let { link ->
+                    item {
+                        OutlinedButton(
+                            onClick = { vm.signInFor(link) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        ) { Text("Iniciar sesión y usar mi cuenta") }
+                    }
+                }
             }
             is UiState.Loaded -> {
                 item { MediaHeader(s.info) }
@@ -396,31 +407,61 @@ private fun UrlBox(vm: MainViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Hint() {
+private fun Hint(vm: MainViewModel) {
+    var telegramHelp by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Funciona con", style = MaterialTheme.typography.labelLarge, color = Muted)
-        val sites = listOf(
-            "YouTube" to Color(0xFFFF3B30), "TikTok" to Color(0xFF25F4EE), "Facebook" to Color(0xFF1877F2),
-            "Pinterest" to Color(0xFFE60023), "Instagram" to Color(0xFFD62976), "X" to Color(0xFF9AA0A6),
-        )
+        Text("Abrir y descargar desde", style = MaterialTheme.typography.labelLarge, color = Muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            sites.forEach { (name, c) ->
+            SOCIAL_SITES.forEach { site ->
+                val src = remember { MutableInteractionSource() }
                 Row(
-                    Modifier.clip(CircleShape).background(c.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.pressScale(src).clip(CircleShape).background(site.color.copy(alpha = 0.14f))
+                        .clickable(interactionSource = src, indication = ripple()) {
+                            if (site.name == "Telegram") telegramHelp = true else vm.openInBrowser(site.home)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(c))
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(site.color))
                     Spacer(Modifier.width(6.dp))
-                    Text(name, style = MaterialTheme.typography.labelMedium)
+                    Text(site.name, style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Text("+1000 sitios", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(vertical = 6.dp))
+            Text("+1000 sitios", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.padding(vertical = 7.dp))
         }
         Text(
-            "Videos, listas y canales. También «Compartir → Descargo» desde otras apps, o la pestaña Navegador.",
+            "Toca una red para abrirla en el Navegador y usa el botón «Descargar». También puedes pegar el enlace " +
+                "arriba o usar «Compartir → Descargo» desde otras apps.",
             style = MaterialTheme.typography.bodySmall, color = Muted,
         )
     }
+    if (telegramHelp) TelegramHelp(onClose = { telegramHelp = false }, onBrowse = { telegramHelp = false; vm.openInBrowser(it) })
+}
+
+@Composable
+private fun TelegramHelp(onClose: () -> Unit, onBrowse: (String) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Descargar desde Telegram") },
+        text = {
+            Text(
+                "Funciona con videos y fotos de canales y grupos públicos:\n\n" +
+                    "1. En Telegram, mantén pulsado el mensaje con el video.\n" +
+                    "2. Toca «Copiar enlace».\n" +
+                    "3. Vuelve a Descargo: el enlace aparece arriba para descargarlo.\n\n" +
+                    "Los chats privados no tienen enlace público, así que no se pueden descargar desde aquí."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val open = ctx.packageManager.getLaunchIntentForPackage("org.telegram.messenger")
+                    ?: ctx.packageManager.getLaunchIntentForPackage("org.telegram.messenger.web")
+                if (open != null) { ctx.startActivity(open); onClose() } else onBrowse("https://t.me/s/europa_press")
+            }) { Text("Abrir Telegram") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Entendido") } },
+    )
 }
 
 @Composable

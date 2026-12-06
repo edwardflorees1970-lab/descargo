@@ -48,7 +48,7 @@ enum class Screen(val label: String) { HOME("Inicio"), BROWSER("Navegador"), LIB
 sealed interface UiState {
     data object Idle : UiState
     data object Loading : UiState
-    data class Error(val message: String) : UiState
+    data class Error(val message: String, val loginUrl: String? = null) : UiState
     data class Loaded(val info: MediaInfo, val inPlaylist: Boolean) : UiState
     data class PlaylistLoaded(val info: PlaylistInfo) : UiState
     data class ImageLoaded(val image: ImageGrab.Found) : UiState
@@ -98,6 +98,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var browserCanGoBack by mutableStateOf(false)
     var browserProgress by mutableStateOf(100)
 
+    /** A page the browser should load next (set from Inicio shortcuts). */
+    var browserLoad by mutableStateOf<String?>(null)
+
+    fun openInBrowser(url: String) {
+        browserUrl = url
+        browserLoad = url
+        screen = Screen.BROWSER
+    }
+
+    /** From a "needs login" error: open the site to sign in and use that session for downloads. */
+    fun signInFor(link: String) {
+        if (!AppSettings.current.useCookies) updateSettings { it.copy(useCookies = true) }
+        openInBrowser(link)
+        message = "Inicia sesión en la página y luego vuelve a tocar «Descargar»."
+    }
+
     val engineState = Engine.state
     val settings = AppSettings.state
     val history = HistoryStore.items
@@ -146,7 +162,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                imageFallback(link, e) ?: UiState.Error(Engine.friendlyError(e))
+                imageFallback(link, e) ?: UiState.Error(Engine.friendlyError(e), link.takeIf { Engine.needsLogin(e) })
             }
         }
     }
@@ -362,6 +378,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onClipboard(text: CharSequence?) {
         if (!AppSettings.current.watchClipboard) return
         val link = extractUrl(text?.toString()) ?: return
+        // Only links from sites we can download from (not WhatsApp, maps, shops…).
+        val l = link.lowercase()
+        if (!isMediaUrl(link) && SUPPORTED_HOSTS.none { l.contains(it) }) return
         if (link == lastClipboard || link == url) return
         lastClipboard = link
         clipboardLink = link
@@ -591,14 +610,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "youtube.com/@", "youtube.com/live/", "tiktok.com/@", "vm.tiktok.com/",
             "facebook.com/watch", "facebook.com/reel", "/videos/", "fb.watch/", "facebook.com/share/",
             "instagram.com/reel", "instagram.com/p/", "instagram.com/tv/", "instagram.com/stories/",
-            "pinterest.", "pin.it/", "/status/", "vimeo.com/", "soundcloud.com/", "twitch.tv/",
+            "pinterest.", "pin.it/", "/status/", "soundcloud.com/", "twitch.tv/videos/", "clips.twitch.tv/", "/clip/",
+            "threads.net/@", "threads.com/@", "reddit.com/r/", "redd.it/", "/comments/", "dailymotion.com/video",
+            "dai.ly/", "snapchat.com/spotlight", "snapchat.com/t/", "kwai.com/@", "bilibili.tv/", "bilibili.com/video",
+            "linkedin.com/posts/", "linkedin.com/feed/update", "rumble.com/v", "streamable.com/",
+            "vk.com/video", "vkvideo.ru/", "ok.ru/video", "bandcamp.com/track",
         )
+
+        // Pages that are a single item, where a plain substring would also match the site's home.
+        private val ITEM_PAGES = listOf(
+            Regex("""vimeo\.com/(\d+|.+/videos?/\d+)"""),
+            Regex("""tumblr\.com/[^/?#]+/\d+"""),
+            Regex("""mixcloud\.com/[^/?#]+/[^/?#]+"""),
+        )
+
+        private val TELEGRAM_POST = Regex("""(t\.me|telegram\.me)/(s/)?[A-Za-z0-9_]{4,}/\d+""")
 
         /** Heuristic for showing the browser's download button. */
         fun isMediaUrl(u: String): Boolean {
             val l = u.lowercase()
             if (l.contains("pinterest.") && !l.contains("/pin/")) return false
             if (l.contains("tiktok.com/@") && !l.contains("/video/") && !l.matches(Regex(".*tiktok\\.com/@[^/?#]+/?(\\?.*)?$"))) return false
+            if (TELEGRAM_POST.containsMatchIn(l) || ITEM_PAGES.any { it.containsMatchIn(l) }) return true
             return MEDIA_PATTERNS.any { l.contains(it) }
         }
     }
