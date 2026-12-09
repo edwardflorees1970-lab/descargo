@@ -42,6 +42,8 @@ data class PlaylistEntry(
     val title: String,
     val durationSec: Double?,
     val thumbnail: String?,
+    /** Per-item yt-dlp options added to the preset's (Spotify: song name and artist). */
+    val extraArgs: List<Pair<String, String?>> = emptyList(),
 )
 
 data class PlaylistInfo(

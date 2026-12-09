@@ -102,7 +102,7 @@ object Engine {
     }
 
     private fun isYouTube(url: String) =
-        url.contains("youtube.com", true) || url.contains("youtu.be", true)
+        url.contains("youtube.com", true) || url.contains("youtu.be", true) || url.startsWith("ytsearch")
 
     private val PLAYLIST_PATTERNS = listOf(
         Regex("""youtube\.com/playlist""", RegexOption.IGNORE_CASE),
@@ -161,6 +161,7 @@ object Engine {
      * (titles only, fast) and capped at [PLAYLIST_LIMIT] entries.
      */
     fun analyze(ctx: Context, rawUrl: String, forcePlaylist: Boolean = false, limit: Int = PLAYLIST_LIMIT): Analysis {
+        if (Spotify.isSpotify(rawUrl)) return analyzeSpotify(ctx, rawUrl)
         val url = normalizeChannel(rawUrl)
         val playlist = forcePlaylist || looksLikePlaylist(url)
         val resp = withNetworkRetry {
@@ -183,6 +184,28 @@ object Engine {
     }
 
     private const val PLAYLIST_LIMIT = 500
+
+    /** Spotify song → the same song on YouTube, named and tagged as on Spotify. Lists → one search per song. */
+    private fun analyzeSpotify(ctx: Context, url: String): Analysis {
+        val item = Spotify.resolve(url)
+        if (item.type != "track") {
+            return Analysis.Playlist(
+                PlaylistInfo(
+                    url, item.name, item.owner, "Spotify",
+                    item.tracks.map { PlaylistEntry(it.query, it.fullTitle, it.durationSec, it.cover, Spotify.metadataArgs(it)) },
+                )
+            )
+        }
+        val t = item.tracks.first()
+        val yt = Spotify.findOnYouTube(ctx, t.query, t.durationSec)
+        val a = analyze(ctx, yt) as? Analysis.Single ?: throw IllegalStateException("No se encontró la canción.")
+        val meta = Spotify.metadataArgs(t)
+        val info = a.info.copy(
+            title = t.fullTitle, uploader = t.artist.ifBlank { a.info.uploader }, thumbnail = t.cover ?: a.info.thumbnail,
+            site = "Spotify", options = a.info.options.mapValues { (_, l) -> l.map { it.copy(args = it.args + meta) } },
+        )
+        return Analysis.Single(info, false)
+    }
 
     /** Photo posts: yt-dlp still reads the post's images even when there is no video. */
     fun findImages(ctx: Context, url: String): ImageGrab.Found? = runCatching {

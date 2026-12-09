@@ -19,6 +19,7 @@ val SOCIAL_SITES = listOf(
     Site("Vimeo", "https://vimeo.com/watch", Color(0xFF1AB7EA), needsLogin = true),
     Site("Dailymotion", "https://www.dailymotion.com", Color(0xFF3D7BF7)),
     Site("SoundCloud", "https://m.soundcloud.com", Color(0xFFFF5500)),
+    Site("Spotify", "https://open.spotify.com", Color(0xFF1DB954)),
     Site("Snapchat", "https://www.snapchat.com/spotlight", Color(0xFFFFE600)),
     Site("Kwai", "https://www.kwai.com", Color(0xFFFF7A00)),
     Site("Bilibili", "https://m.bilibili.tv", Color(0xFF00A1D6)),
@@ -32,5 +33,5 @@ val SUPPORTED_HOSTS = listOf(
     "twitter.com", "t.me", "telegram.me", "pinterest.", "pin.it", "threads.net", "threads.com", "reddit.com",
     "redd.it", "twitch.tv", "vimeo.com", "dailymotion.com", "dai.ly", "soundcloud.com", "snapchat.com",
     "kwai.com", "bilibili.", "linkedin.com", "tumblr.com", "vk.com", "vkvideo.ru", "ok.ru", "rumble.com",
-    "bandcamp.com", "mixcloud.com", "likee.video", "streamable.com", "9gag.com", "imgur.com",
+    "bandcamp.com", "mixcloud.com", "open.spotify.com", "spotify.link", "spoti.fi", "likee.video", "streamable.com", "9gag.com", "imgur.com",
 )

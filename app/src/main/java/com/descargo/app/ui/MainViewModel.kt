@@ -146,7 +146,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 Engine.awaitReady()
                 when (val a = withContext(Dispatchers.IO) { Engine.analyze(getApplication(), link, forcePlaylist) }) {
                     is Analysis.Single -> {
-                        tab = AppSettings.current.openTab
+                        tab = if (a.info.site == "Spotify") Kind.MP3 else AppSettings.current.openTab
                         selected = defaultOption(a.info, tab)
                         clipOn = false
                         clipStart = "0:00"
@@ -156,6 +156,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     is Analysis.Playlist -> {
                         checked = a.info.entries.indices.toSet()
                         preset = Presets.all.firstOrNull { it.label == AppSettings.presetLabelFor(link) }
+                            ?: (if (a.info.site == "Spotify") Presets.all.firstOrNull { it.kind == Kind.MP3 && it.label.contains("${AppSettings.current.mp3Kbps}") } ?: Presets.all.first { it.kind == Kind.MP3 } else null)
                             ?: Presets.default(AppSettings.current.videoHeight)
                         UiState.PlaylistLoaded(a.info)
                     }
@@ -369,7 +370,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pl = (state as? UiState.PlaylistLoaded)?.info ?: return
         val p = preset
         val reqs = pl.entries.filterIndexed { i, _ -> i in checked }.map { e ->
-            DownloadQueue.Request(e.url, e.title, e.thumbnail, pl.site, p.kind, p.label, p.args, durationSec = e.durationSec)
+            DownloadQueue.Request(e.url, e.title, e.thumbnail, pl.site, p.kind, p.label, p.args + e.extraArgs, durationSec = e.durationSec)
         }
         DownloadQueue.enqueue(getApplication(), reqs)
         message = "${reqs.size} descargas en cola (${AppSettings.current.maxConcurrent} a la vez)"
@@ -615,6 +616,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             "dai.ly/", "snapchat.com/spotlight", "snapchat.com/t/", "kwai.com/@", "bilibili.tv/", "bilibili.com/video",
             "linkedin.com/posts/", "linkedin.com/feed/update", "rumble.com/v", "streamable.com/",
             "vk.com/video", "vkvideo.ru/", "ok.ru/video", "bandcamp.com/track",
+            "open.spotify.com/track/", "open.spotify.com/album/", "open.spotify.com/playlist/",
+            "spotify.link/", "spoti.fi/",
         )
 
         // Pages that are a single item, where a plain substring would also match the site's home.

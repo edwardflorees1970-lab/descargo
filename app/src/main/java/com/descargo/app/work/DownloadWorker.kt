@@ -21,6 +21,7 @@ import com.descargo.app.data.Status
 import com.descargo.app.engine.Engine
 import com.descargo.app.engine.Kind
 import com.descargo.app.engine.MusicInfo
+import com.descargo.app.engine.Spotify
 import com.descargo.app.engine.Tagger
 import com.descargo.app.engine.Tags
 import com.yausername.youtubedl_android.YoutubeDL
@@ -90,10 +91,18 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         // Not wiped on start: a resumed download continues from the .part files left here.
         val tmp = DownloadQueue.tmpDir(ctx, hid)
         tmp.mkdirs()
-        val args = DownloadQueue.decode(item.args) + Engine.runtimeArgs(item.kind, item.url, spoken = item.genre != null)
+        // Songs from a Spotify list are stored as a YouTube search; pick the matching video now.
+        val target = if (!item.url.startsWith("ytsearch")) item.url else try {
+            runInterruptible(Dispatchers.IO) { Spotify.findOnYouTube(ctx, item.url, item.durationSec) }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            tmp.deleteRecursively()
+            return fail(Engine.friendlyError(e))
+        }
+        val args = DownloadQueue.decode(item.args) + Engine.runtimeArgs(item.kind, target, spoken = item.genre != null)
         val template = AppSettings.current.nameTemplate.pattern
 
-        fun buildRequest() = Engine.baseRequest(ctx, item.url).apply {
+        fun buildRequest() = Engine.baseRequest(ctx, target).apply {
             for ((k, v) in args) if (v == null) addOption(k) else addOption(k, v)
             addOption("-o", tmp.absolutePath + "/" + template)
             addOption("--no-mtime")
