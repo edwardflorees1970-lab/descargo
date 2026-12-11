@@ -57,122 +57,129 @@ fun SettingsScreen(vm: MainViewModel) {
     val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { vm.onFolderPicked(it) }
     var folder by remember(s.folderName) { mutableStateOf(s.folderName) }
 
+    var more by remember { mutableStateOf(false) }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item { Text("Ajustes", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(16.dp)) }
 
-        item { Section("Formato predeterminado") }
+        // ---------- Lo esencial ----------
+        item { Section("Calidad") }
         item {
             Choice(
                 "Calidad de video", s.videoHeight,
-                listOf(0 to "La mejor disponible", 2160 to "4K (2160p)", 1440 to "2K (1440p)", 1080 to "1080p",
-                    720 to "720p", 480 to "480p", 360 to "360p"),
+                listOf(0 to "La mejor posible", 1080 to "Alta (1080p)", 720 to "Media (720p)", 480 to "Baja, ahorra datos (480p)"),
             ) { v -> vm.updateSettings { it.copy(videoHeight = v) } }
         }
         item {
-            Choice("Bitrate MP3", s.mp3Kbps, listOf(320, 256, 192, 160, 128).map { it to "$it kbps" }) { v ->
-                vm.updateSettings { it.copy(mp3Kbps = v) }
-            }
+            Choice(
+                "Calidad de música (MP3)", s.mp3Kbps,
+                listOf(320 to "Alta (320 kbps)", 192 to "Normal (192 kbps)", 128 to "Ahorra espacio (128 kbps)"),
+            ) { v -> vm.updateSettings { it.copy(mp3Kbps = v) } }
         }
         item {
-            Choice("Pestaña al analizar", s.openTab, Kind.formatTabs.map { it to it.title }) { v ->
-                vm.updateSettings { it.copy(openTab = v) }
-            }
-        }
-
-        item { Section("Descarga en 1 toque") }
-        item {
-            Toggle(
-                "Descargar al compartir", "Al compartir un enlace a Descargo baja directo con el formato del sitio, sin elegir",
-                s.quickShare,
-            ) { v -> vm.updateSettings { it.copy(quickShare = v) } }
-        }
-        item {
-            Choice("Formato para YouTube", s.presetYouTube, presetChoices) { v -> vm.updateSettings { it.copy(presetYouTube = v) } }
-        }
-        item {
-            Choice("TikTok, Instagram, Facebook y X", s.presetShort, presetChoices) { v -> vm.updateSettings { it.copy(presetShort = v) } }
-        }
-        item {
-            Choice("Otros sitios", s.presetOther, presetChoices) { v -> vm.updateSettings { it.copy(presetOther = v) } }
-        }
-
-        item { Section("Calidad del audio") }
-        item {
-            Toggle("Normalizar volumen", "MP3 y FLAC suenan al mismo nivel (EBU R128); ideal para playlists", s.normalize) { v ->
-                vm.updateSettings { it.copy(normalize = v) }
-            }
-        }
-        item {
-            Toggle(
-                "Completar datos de canciones",
-                "Busca álbum, año, portada (MusicBrainz) y letra (LRCLIB) para MP3/FLAC de música",
-                s.autoTags,
-            ) { v -> vm.updateSettings { it.copy(autoTags = v) } }
+            Choice(
+                "Al abrir un enlace, mostrar", s.openTab,
+                listOf(Kind.VIDEO to "Video", Kind.MP3 to "Música (MP3)", Kind.FLAC to "Música sin pérdida (FLAC)"),
+            ) { v -> vm.updateSettings { it.copy(openTab = v) } }
         }
 
         item { Section("Descargas") }
         item {
-            Choice("Descargas simultáneas", s.maxConcurrent, (1..5).map { it to "$it a la vez" }) { v ->
-                vm.updateSettings { it.copy(maxConcurrent = v) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Dónde se guardan")
+                    Text(
+                        if (s.treeUri.isNotBlank()) Storage.treeLabel(s.treeUri)
+                        else "Música: ${Storage.describeTarget(Kind.MP3)}\nVideos: ${Storage.describeTarget(Kind.VIDEO)}",
+                        style = MaterialTheme.typography.bodySmall, color = Muted,
+                    )
+                }
+                TextButton(onClick = { pickFolder.launch(null) }) { Text("Cambiar") }
             }
         }
         item {
-            Toggle("Solo con Wi-Fi", "Las descargas esperan hasta tener Wi-Fi", s.wifiOnly) { v ->
+            Toggle("Solo con Wi-Fi", "No gasta tus datos móviles: las descargas esperan al Wi-Fi", s.wifiOnly) { v ->
                 vm.updateSettings { it.copy(wifiOnly = v) }
             }
         }
         item {
-            Toggle("Detectar enlaces copiados", "Al abrir la app ofrece analizar el enlace del portapapeles", s.watchClipboard) { v ->
+            Toggle("Avisar al copiar un enlace", "Si copias un enlace de video, Descargo te ofrece bajarlo", s.watchClipboard) { v ->
                 vm.updateSettings { it.copy(watchClipboard = v) }
             }
         }
-
         item {
-            Choice(
-                "Límite de velocidad", s.rateLimit,
-                listOf("" to "Sin límite", "500K" to "500 KB/s", "1M" to "1 MB/s", "2M" to "2 MB/s", "5M" to "5 MB/s"),
-            ) { v -> vm.updateSettings { it.copy(rateLimit = v) } }
+            Toggle(
+                "Descarga rápida al compartir",
+                "Al compartir un enlace con Descargo, baja directo sin preguntar el formato",
+                s.quickShare,
+            ) { v -> vm.updateSettings { it.copy(quickShare = v) } }
         }
-
-        item { Section("YouTube") }
-        item {
-            Toggle("Quitar patrocinios (SponsorBlock)", "Corta publicidad integrada, autopromoción y «suscríbete» usando la base comunitaria SponsorBlock", s.sponsorBlock) { v ->
-                vm.updateSettings { it.copy(sponsorBlock = v) }
-            }
-        }
-        item {
-            Toggle("Guardar capítulos", "Los capítulos del video quedan marcados en el archivo", s.chapters) { v ->
-                vm.updateSettings { it.copy(chapters = v) }
-            }
-        }
-        item {
-            Toggle("Separar «Artista - Canción»", "En audio, usa ese patrón del título para llenar artista y título", s.splitArtist) { v ->
-                vm.updateSettings { it.copy(splitArtist = v) }
-            }
+        if (s.quickShare) {
+            item { Choice("   Formato para YouTube", s.presetYouTube, presetChoices) { v -> vm.updateSettings { it.copy(presetYouTube = v) } } }
+            item { Choice("   Formato para TikTok, Instagram, Facebook y X", s.presetShort, presetChoices) { v -> vm.updateSettings { it.copy(presetShort = v) } } }
+            item { Choice("   Formato para otros sitios", s.presetOther, presetChoices) { v -> vm.updateSettings { it.copy(presetOther = v) } } }
         }
 
-        item { Section("Suscripciones") }
+        item { Section("Música") }
         item {
-            Choice("Revisar canales cada", s.subsIntervalH, listOf(1, 3, 6, 12, 24).map { it to "$it h" }) { v ->
-                vm.updateSettings { it.copy(subsIntervalH = v) }
+            Toggle(
+                "Nombre, artista y portada correctos",
+                "Corrige el título y agrega álbum, año, portada y letra buscando la canción en internet",
+                s.autoTags,
+            ) { v -> vm.updateSettings { it.copy(autoTags = v) } }
+        }
+        item {
+            Toggle("Mismo volumen en todas", "Evita que unas canciones suenen más fuerte que otras", s.normalize) { v ->
+                vm.updateSettings { it.copy(normalize = v) }
             }
         }
-        if (subs.isEmpty()) item {
-            Note("Abre una lista o canal en Inicio y toca «Suscribirse» para bajar sus videos nuevos automáticamente.")
+
+        item { Section("Videos") }
+        item {
+            Toggle(
+                "Saltar publicidad dentro del video",
+                "En YouTube, quita las partes donde el creador promociona marcas o pide suscribirse",
+                s.sponsorBlock,
+            ) { v -> vm.updateSettings { it.copy(sponsorBlock = v) } }
         }
-        items(subs, key = { it.id }) { sub ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(sub.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val last = if (sub.lastCheck > 0) "revisado ${formatDate(sub.lastCheck)}" else "sin revisar"
-                    Text("${sub.presetLabel} · $last", style = MaterialTheme.typography.bodySmall, color = Muted)
-                    sub.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Primary, maxLines = 2) }
+        item {
+            Toggle("Agregar subtítulos", "Si el video los tiene, quedan dentro del archivo (español e inglés)", s.embedSubs) { v ->
+                vm.updateSettings { it.copy(embedSubs = v) }
+            }
+        }
+
+        item { Section("Cuentas") }
+        item {
+            Toggle(
+                "Usar mis cuentas",
+                "Para videos privados o con límite de edad. Entra a tu cuenta en el Navegador. " +
+                    (if (sites.isNotEmpty()) "Sesión iniciada en: ${sites.joinToString()}." else "Aún no entraste a ninguna."),
+                s.useCookies,
+            ) { v -> vm.updateSettings { it.copy(useCookies = v) } }
+        }
+        if (sites.isNotEmpty()) item {
+            TextButton(onClick = vm::clearSession, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Cerrar todas las sesiones") }
+        }
+
+        if (subs.isNotEmpty()) {
+            item { Section("Canales que sigues") }
+            items(subs, key = { it.id }) { sub ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(sub.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val last = if (sub.lastCheck > 0) "revisado ${formatDate(sub.lastCheck)}" else "sin revisar"
+                        Text("${sub.presetLabel} · $last", style = MaterialTheme.typography.bodySmall, color = Muted)
+                        sub.lastError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Primary, maxLines = 2) }
+                    }
+                    TextButton(onClick = { vm.unsubscribe(sub.id) }) { Text("Dejar de seguir", color = Muted) }
                 }
-                TextButton(onClick = { vm.unsubscribe(sub.id) }) { Text("Quitar", color = Muted) }
             }
-        }
-        if (subs.isNotEmpty()) item {
-            TextButton(onClick = vm::checkSubscriptionsNow, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Revisar ahora") }
+            item {
+                Choice("Buscar videos nuevos cada", s.subsIntervalH, listOf(1, 3, 6, 12, 24).map { it to if (it == 1) "1 hora" else "$it horas" }) { v ->
+                    vm.updateSettings { it.copy(subsIntervalH = v) }
+                }
+            }
+            item { TextButton(onClick = vm::checkSubscriptionsNow, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Buscar ahora") } }
         }
 
         item { Section("Apariencia") }
@@ -180,155 +187,129 @@ fun SettingsScreen(vm: MainViewModel) {
             Choice("Tema", s.theme, ThemeMode.entries.map { it to it.label }) { v -> vm.updateSettings { it.copy(theme = v) } }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) item {
-            Toggle("Colores de tu fondo (Material You)", "Usa la paleta de tu fondo de pantalla", s.dynamicColor) { v ->
+            Toggle("Colores de mi fondo de pantalla", "La app toma los colores de tu fondo", s.dynamicColor) { v ->
                 vm.updateSettings { it.copy(dynamicColor = v) }
             }
         }
 
-        item { Section("Archivos") }
+        item { Section("Acerca de") }
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Carpeta de descargas")
-                    Text(
-                        if (s.treeUri.isNotBlank()) Storage.treeLabel(s.treeUri) + "  (con Audio y Video adentro)"
-                        else "Predeterminada (sin elegir)",
-                        style = MaterialTheme.typography.bodySmall, color = Muted,
-                    )
-                }
-                TextButton(onClick = { pickFolder.launch(null) }) { Text(if (s.treeUri.isBlank()) "Elegir" else "Cambiar") }
+            val engineText = when (val e = engine) {
+                is EngineState.Ready -> "Motor de descargas al día (${e.version ?: "?"})"
+                is EngineState.Updating -> "Actualizando motor de descargas…"
+                EngineState.Starting -> "Iniciando motor de descargas…"
+                is EngineState.Failed -> "El motor de descargas falló"
             }
-        }
-        if (s.treeUri.isNotBlank()) {
-            item {
-                Row(Modifier.padding(horizontal = 8.dp)) {
-                    TextButton(onClick = vm::countMovable, enabled = !vm.moving) {
-                        Text(if (vm.moving) "Moviendo…" else "Ordenar descargas anteriores")
-                    }
-                    TextButton(onClick = vm::useDefaultFolder) { Text("Usar predeterminada", color = Muted) }
-                }
-            }
-        } else {
-            item {
-                Choice("Carpeta predeterminada", s.folderMode, FolderMode.entries.map { it to it.label }) { v ->
-                    vm.updateSettings { it.copy(folderMode = v) }
-                }
-            }
-            item {
-                OutlinedTextField(
-                    value = folder,
-                    onValueChange = { folder = it; vm.updateSettings { st -> st.copy(folderName = it) } },
-                    label = { Text("Nombre de la carpeta") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-        }
-        item {
-            Toggle("Subcarpeta por sitio", "Ej. Audio/YouTube, Video/TikTok", s.bySite) { v ->
-                vm.updateSettings { it.copy(bySite = v) }
-            }
-        }
-        item {
-            Choice("Nombre de archivo", s.nameTemplate, NameTemplate.entries.map { it to it.label }) { v ->
-                vm.updateSettings { it.copy(nameTemplate = v) }
-            }
-        }
-        item {
-            Note(
-                "Audio: " + Storage.describeTarget(Kind.MP3) + "\nVideo: " + Storage.describeTarget(Kind.VIDEO)
-            )
-        }
-        item {
-            Note("Atajo: agrega el botón «Descargar copiado» en tus Ajustes rápidos (desliza la barra de notificaciones → editar).")
-        }
-
-        item { Section("Subtítulos (videos)") }
-        item {
-            Toggle("Incrustar subtítulos", "Se agregan como pista dentro del MP4", s.embedSubs) { v ->
-                vm.updateSettings { it.copy(embedSubs = v) }
-            }
-        }
-        if (s.embedSubs) {
-            item {
-                Toggle("Incluir subtítulos automáticos", "Los generados por YouTube cuando no hay oficiales", s.autoSubs) { v ->
-                    vm.updateSettings { it.copy(autoSubs = v) }
-                }
-            }
-            item {
-                OutlinedTextField(
-                    value = subLangs,
-                    onValueChange = { subLangs = it; vm.updateSettings { st -> st.copy(subLangs = it) } },
-                    label = { Text("Idiomas (ej. es.*,en.*)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        item { Section("Sesión") }
-        item {
-            Toggle(
-                "Usar mi sesión del navegador",
-                "Para videos privados o con restricción de edad. Inicia sesión en la pestaña Navegador. " +
-                    (if (sites.isNotEmpty()) "Sesión iniciada en: ${sites.joinToString()}." else "Aún no has iniciado sesión en ningún sitio."),
-                s.useCookies,
-            ) { v -> vm.updateSettings { it.copy(useCookies = v) } }
-        }
-        item {
-            Note(
-                "Tus cookies solo se guardan en este teléfono y se pasan a yt-dlp. Google a veces bloquea " +
-                    "el inicio de sesión dentro de apps; Facebook, Instagram y TikTok suelen funcionar."
-            )
-        }
-        item { TextButton(onClick = vm::clearSession, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Cerrar todas las sesiones") } }
-
-        item { Section("Respaldo") }
-        item {
-            Note("Guarda o restaura en un archivo tus ajustes, la biblioteca (lista) y las suscripciones. Los archivos multimedia no se copian.")
-        }
-        item {
-            Row(Modifier.padding(horizontal = 8.dp)) {
-                TextButton(onClick = { exportLauncher.launch("descargo-respaldo.json") }) { Text("Exportar respaldo") }
-                TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
-                    Text("Importar")
-                }
-            }
-        }
-
-        item { Section("Aplicación") }
-        item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Descargo ${com.descargo.app.data.Updater.currentVersion(LocalContext.current)}")
-                    Text("Busca versiones nuevas en GitHub una vez al día", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(engineText, style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
-                TextButton(onClick = { vm.checkForUpdate(manual = true) }) { Text("Buscar") }
+                TextButton(onClick = { vm.checkForUpdate(manual = true); vm.updateEngine() }, enabled = engine is EngineState.Ready) {
+                    Text("Buscar actualización")
+                }
             }
         }
 
-        item { Section("Motor") }
+        // ---------- Más opciones (cerrado) ----------
         item {
-            val v = when (val e = engine) {
-                is EngineState.Ready -> e.version ?: "?"
-                is EngineState.Updating -> "actualizando…"
-                EngineState.Starting -> "iniciando…"
-                is EngineState.Failed -> "error"
+            Row(
+                Modifier.fillMaxWidth().clickable { more = !more }.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Más opciones", color = Primary, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                Text(if (more) "Ocultar" else "Mostrar", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("yt-dlp $v")
-                    Text("Se actualiza solo cada 12 h", style = MaterialTheme.typography.bodySmall, color = Muted)
+        }
+        if (more) {
+            item {
+                Choice("Descargas al mismo tiempo", s.maxConcurrent, (1..5).map { it to if (it == 1) "1 a la vez" else "$it a la vez" }) { v ->
+                    vm.updateSettings { it.copy(maxConcurrent = v) }
                 }
-                TextButton(onClick = vm::updateEngine, enabled = engine is EngineState.Ready) { Text("Actualizar") }
             }
-        }
-        item {
-            Toggle("Canal nightly", "Versiones diarias: arreglos más rápidos cuando un sitio cambia", s.nightlyEngine) { v ->
-                vm.updateSettings { it.copy(nightlyEngine = v) }
+            item {
+                Choice(
+                    "Limitar velocidad", s.rateLimit,
+                    listOf("" to "Sin límite", "500K" to "Lenta (500 KB/s)", "1M" to "1 MB/s", "2M" to "2 MB/s", "5M" to "5 MB/s"),
+                ) { v -> vm.updateSettings { it.copy(rateLimit = v) } }
             }
+            item {
+                Choice("Nombre de los archivos", s.nameTemplate, NameTemplate.entries.map { it to it.label }) { v ->
+                    vm.updateSettings { it.copy(nameTemplate = v) }
+                }
+            }
+            item {
+                Toggle("Separar por sitio", "Una carpeta para cada sitio, ej. Música/YouTube", s.bySite) { v ->
+                    vm.updateSettings { it.copy(bySite = v) }
+                }
+            }
+            if (s.treeUri.isNotBlank()) {
+                item {
+                    Row(Modifier.padding(horizontal = 8.dp)) {
+                        TextButton(onClick = vm::countMovable, enabled = !vm.moving) {
+                            Text(if (vm.moving) "Moviendo…" else "Mover descargas anteriores aquí")
+                        }
+                        TextButton(onClick = vm::useDefaultFolder) { Text("Volver a la carpeta normal", color = Muted) }
+                    }
+                }
+            } else {
+                item {
+                    Choice("Carpeta normal", s.folderMode, FolderMode.entries.map { it to it.label }) { v ->
+                        vm.updateSettings { it.copy(folderMode = v) }
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = folder,
+                        onValueChange = { folder = it; vm.updateSettings { st -> st.copy(folderName = it) } },
+                        label = { Text("Nombre de la carpeta") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            item {
+                Toggle("Marcar capítulos en videos", "Si el video tiene capítulos, puedes saltar entre ellos en el reproductor", s.chapters) { v ->
+                    vm.updateSettings { it.copy(chapters = v) }
+                }
+            }
+            if (s.embedSubs) {
+                item {
+                    Toggle("Subtítulos automáticos", "Usar los que genera YouTube cuando no hay otros", s.autoSubs) { v ->
+                        vm.updateSettings { it.copy(autoSubs = v) }
+                    }
+                }
+                item {
+                    OutlinedTextField(
+                        value = subLangs,
+                        onValueChange = { subLangs = it; vm.updateSettings { st -> st.copy(subLangs = it) } },
+                        label = { Text("Idiomas de subtítulos (es = español, en = inglés)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            item {
+                Toggle(
+                    "Motor en versión de prueba",
+                    "Recibe arreglos antes cuando un sitio deja de funcionar; puede ser menos estable",
+                    s.nightlyEngine,
+                ) { v -> vm.updateSettings { it.copy(nightlyEngine = v) } }
+            }
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Copia de seguridad")
+                        Text("Ajustes, biblioteca y canales (no los archivos)", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                    TextButton(onClick = { exportLauncher.launch("descargo-respaldo.json") }) { Text("Guardar") }
+                    TextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
+                        Text("Restaurar")
+                    }
+                }
+            }
+            item { Note("Descargo usa yt-dlp, ffmpeg y youtubedl-android (licencia GPL-3.0).") }
         }
-        item { Note("Archivos en Descargas/Descargo. Descargo usa yt-dlp, ffmpeg y youtubedl-android (GPL-3.0).") }
     }
 }
 
