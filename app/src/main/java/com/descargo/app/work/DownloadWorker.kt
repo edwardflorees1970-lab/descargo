@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.util.Log
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -20,6 +21,7 @@ import com.descargo.app.data.HistoryStore
 import com.descargo.app.data.Status
 import com.descargo.app.engine.Engine
 import com.descargo.app.engine.Kind
+import com.descargo.app.data.NameTemplate
 import com.descargo.app.engine.MusicInfo
 import com.descargo.app.engine.Spotify
 import com.descargo.app.engine.Tagger
@@ -165,14 +167,21 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         }
 
         return try {
-            val size = file.length()
-            val saved = Storage.publish(ctx, file, item.kind, item.site)
-            // Audiobook/podcast: chapter index + summary as a .txt next to the audio.
-            item.notes?.let { Storage.publishText(ctx, saved.name.substringBeforeLast('.') + ".txt", it, item.kind, item.site) }
+            // Songs: correct tags first (on the local copy), then save under the clean name.
+            var toSave = file
             if (AppSettings.current.autoTags && item.genre == null && (item.kind == Kind.MP3 || item.kind == Kind.FLAC)) {
                 setProgress(workDataOf(KEY_HID to hid, KEY_PROGRESS to 100f, KEY_LINE to "Buscando datos y letra…"))
-                enrichSong(saved.uri, saved.name, item.title, item.durationSec)
+                val clean = enrichSong(file, item.title, item.thumbnail, item.durationSec)
+                if (clean != null && AppSettings.current.nameTemplate == NameTemplate.TITLE) {
+                    val safe = clean.replace(Regex("""[\\/:*?"<>|]"""), " ").replace(Regex("""\s+"""), " ").trim().take(150)
+                    val renamed = File(file.parentFile, "$safe.${file.extension}")
+                    if (safe.isNotBlank() && (renamed == file || file.renameTo(renamed))) toSave = renamed
+                }
             }
+            val size = toSave.length()
+            val saved = Storage.publish(ctx, toSave, item.kind, item.site)
+            // Audiobook/podcast: chapter index + summary as a .txt next to the audio.
+            item.notes?.let { Storage.publishText(ctx, saved.name.substringBeforeLast('.') + ".txt", it, item.kind, item.site) }
             HistoryStore.update(hid) {
                 it.copy(
                     status = Status.DONE, uri = saved.uri.toString(), mime = saved.mime,
@@ -189,31 +198,44 @@ class DownloadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 
-    /** Completes album, year, cover and lyrics from MusicBrainz/LRCLIB. Never fails the download. */
-    private fun enrichSong(uri: Uri, name: String, fallbackTitle: String, durationSec: Double?) {
+    /**
+     * Clean, correct tags for songs: the video title is stripped of "(Official Video)", "| …", "ft." and
+     * the like, then looked up on Deezer / iTunes / MusicBrainz for the real title, artists, album, year,
+     * genre, track number and square cover. Lyrics come from LRCLIB. Never fails the download.
+     */
+    private fun enrichSong(file: File, videoTitle: String, thumbnail: String?, durationSec: Double?): String? =
         runCatching {
+            val uri = Uri.fromFile(file)
+            val name = file.name
             val current = Tagger.read(applicationContext, uri)
-            val (title, artist) = MusicInfo.clean(current.title.ifBlank { fallbackTitle }, current.artist)
-            if (artist.isBlank()) return
-            val match = MusicInfo.lookup(title, artist)
-            val lyrics = MusicInfo.lyrics(match?.title ?: title, match?.artist ?: artist, durationSec?.toInt())
-            if (match == null && lyrics == null) return
-            val cover = match?.let { m ->
-                File(applicationContext.cacheDir, "cover-$hid.jpg").takeIf { MusicInfo.cover(m, it) }
+            val (title, artist) = MusicInfo.guess(videoTitle.ifBlank { current.title }, current.artist)
+            val match = MusicInfo.lookup(title, artist, durationSec)
+            Log.i("Tags", "\"$videoTitle\" -> \"$artist\" / \"$title\" -> ${match?.source ?: "sin coincidencia"}: ${match?.artist} / ${match?.title} / ${match?.album}")
+            val finalTitle = match?.title ?: title
+            val finalArtist = match?.artist ?: artist
+            val lyrics = MusicInfo.lyrics(finalTitle, finalArtist, durationSec?.toInt())
+            val coverFile = File(applicationContext.cacheDir, "cover-$hid.jpg")
+            val cover = coverFile.takeIf {
+                (match != null && MusicInfo.cover(match, it)) || (thumbnail != null && MusicInfo.thumbnail(thumbnail, it))
             }
             Tagger.write(
                 applicationContext, uri, name,
                 Tags(
-                    title = match?.title ?: title,
-                    artist = match?.artist ?: artist,
-                    album = match?.album ?: current.album,
+                    title = finalTitle,
+                    artist = finalArtist,
+                    album = match?.album ?: current.album.takeIf { match == null && it.isNotBlank() } ?: "",
                     year = match?.year ?: current.year,
+                    genre = match?.genre.orEmpty(),
+                    track = match?.track?.toString().orEmpty(),
+                    albumArtist = match?.albumArtist ?: finalArtist.substringBefore(','),
                 ),
                 cover = null, coverFile = cover, lyrics = lyrics,
             )
-            cover?.delete()
-        }
-    }
+            coverFile.delete()
+            val display = if (finalArtist.isNotBlank()) "$finalArtist - $finalTitle" else finalTitle
+            HistoryStore.update(hid) { it.copy(title = display) }
+            display
+        }.onFailure { Log.w("Tags", "enrich failed", it) }.getOrNull()
 
     /** Records the failure but returns success so the rest of the lane keeps running. */
     private fun fail(message: String): Result {

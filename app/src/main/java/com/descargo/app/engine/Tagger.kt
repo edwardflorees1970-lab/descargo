@@ -6,7 +6,15 @@ import android.net.Uri
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-data class Tags(val title: String, val artist: String, val album: String, val year: String = "")
+data class Tags(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val year: String = "",
+    val genre: String = "",
+    val track: String = "",
+    val albumArtist: String = "",
+)
 
 /**
  * Tag editing and format conversion using the ffmpeg binary youtubedl-android already ships.
@@ -42,6 +50,21 @@ object Tagger {
         cover: Uri?,
         coverFile: File? = null,
         lyrics: String? = null,
+    ): String? =
+        // Covers are cropped to a centred square (video thumbnails are 16:9); if this ffmpeg build
+        // can't re-encode the picture, fall back to embedding it as is.
+        write(ctx, uri, fileName, tags, cover, coverFile, lyrics, square = true)
+            ?.let { write(ctx, uri, fileName, tags, cover, coverFile, lyrics, square = false) }
+
+    private fun write(
+        ctx: Context,
+        uri: Uri,
+        fileName: String,
+        tags: Tags,
+        cover: Uri?,
+        coverFile: File?,
+        lyrics: String?,
+        square: Boolean,
     ): String? {
         val ext = fileName.substringAfterLast('.', "mp3").lowercase()
         val work = File(ctx.cacheDir, "tag-${System.nanoTime()}").apply { mkdirs() }
@@ -60,8 +83,10 @@ object Tagger {
             val cmd = mutableListOf(ffmpegPath(ctx), "-y", "-i", input.absolutePath)
             if (coverToUse != null) {
                 // Keep audio (+ chapters/metadata), replace any old picture with the new one.
-                cmd += listOf("-i", coverToUse.absolutePath, "-map", "0:a", "-map", "1:0", "-c", "copy",
-                    "-disposition:v:0", "attached_pic")
+                cmd += listOf("-i", coverToUse.absolutePath, "-map", "0:a", "-map", "1:0", "-c:a", "copy")
+                cmd += if (square) listOf("-c:v", "mjpeg", "-q:v", "2", "-vf", "crop='min(iw,ih)':'min(iw,ih)'")
+                else listOf("-c:v", "copy")
+                cmd += listOf("-disposition:v:0", "attached_pic")
                 if (ext == "mp3") cmd += listOf("-id3v2_version", "3", "-metadata:s:v", "title=Album cover")
             } else {
                 cmd += listOf("-map", "0", "-c", "copy")
@@ -70,6 +95,9 @@ object Tagger {
             cmd += listOf("-map_chapters", "0")
             cmd += listOf("-metadata", "title=${tags.title}", "-metadata", "artist=${tags.artist}", "-metadata", "album=${tags.album}")
             if (tags.year.isNotBlank()) cmd += listOf("-metadata", "date=${tags.year}")
+            if (tags.genre.isNotBlank()) cmd += listOf("-metadata", "genre=${tags.genre}")
+            if (tags.track.isNotBlank()) cmd += listOf("-metadata", "track=${tags.track}")
+            if (tags.albumArtist.isNotBlank()) cmd += listOf("-metadata", "album_artist=${tags.albumArtist}")
             if (!lyrics.isNullOrBlank()) cmd += listOf("-metadata", "lyrics=$lyrics")
             cmd += output.absolutePath
 
